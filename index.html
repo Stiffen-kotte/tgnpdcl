@@ -153,6 +153,7 @@
 
 <script>
   var savedLat = "NONE", savedLon = "NONE";
+  var MEM_SETTINGS = null;
 
   var DEFAULT_SETTINGS = {
     circle: "KOTHAGUDEM BADRADRI",
@@ -170,11 +171,12 @@
   var QUICK_EROS = ["ERO/YELLANDU", "ERO/KOTHAGUDEM", "ERO/MANUGURU", "ERO/BHADRACHALAM", "ERO/PALVONCHA"];
 
   function getSettings() {
+    if (MEM_SETTINGS) return Object.assign({}, DEFAULT_SETTINGS, MEM_SETTINGS);
     try {
       var raw = localStorage.getItem("NPDCL_APP_SETTINGS_V1");
       if (raw) {
-        var parsed = JSON.parse(raw);
-        return Object.assign({}, DEFAULT_SETTINGS, parsed);
+        MEM_SETTINGS = JSON.parse(raw);
+        return Object.assign({}, DEFAULT_SETTINGS, MEM_SETTINGS);
       }
     } catch (e) {}
     return Object.assign({}, DEFAULT_SETTINGS);
@@ -361,8 +363,9 @@
       urlCons: document.getElementById('urlCons').value.trim(),
       urlPay: document.getElementById('urlPay').value.trim()
     };
-    localStorage.setItem("NPDCL_APP_SETTINGS_V1", JSON.stringify(data));
-    setStatus("✅ Settings Saved Permanently!");
+    MEM_SETTINGS = data;
+    try { localStorage.setItem("NPDCL_APP_SETTINGS_V1", JSON.stringify(data)); } catch (e) {}
+    setStatus("✅ Settings Saved!");
     closeSettings();
   }
 </script>
