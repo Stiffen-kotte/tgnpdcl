@@ -78,7 +78,7 @@
     <div class="menu-item" data-title="SERVICE DETAILS CONSUMER" onclick="runTab('ServiceDetails')"><div class="icon-card">🏠</div><div class="menu-label">SERVICE DETAILS</div></div>
     <div class="menu-item" data-title="CURRENT BILL SPOT READING" onclick="runTab('CurrentBill')"><div class="icon-card">🧾</div><div class="menu-label">CURRENT BILL</div></div>
     <div class="menu-item" data-title="CONSUMPTION HISTORY UNITS" onclick="runTab('Consumption')"><div class="icon-card">📊</div><div class="menu-label">CONSUMPTION</div></div>
-    <div class="menu-item" data-title="PAYMENT HISTORY BILLDESK" onclick="runTab('PaymentHistory')"><div class="icon-card">💳</div><div class="menu-label">PAYMENT HISTORY</div></div>
+    <div class="menu-item" data-title="PAYMENT HISTORY ONLINE BILL CHECK" onclick="runTab('PaymentHistory')"><div class="icon-card">💳</div><div class="menu-label">PAYMENT HISTORY</div></div>
     <div class="menu-item" data-title="LOCATION MAP GPS POLE" onclick="openMap()"><div class="icon-card">📍</div><div class="menu-label">LOCATION MAP</div></div>
     <div class="menu-item" data-title="WINDY RADAR WEATHER STORM" onclick="openWindy()"><div class="icon-card">🌪️</div><div class="menu-label">WINDY RADAR</div></div>
     <div class="menu-item" data-title="UPDATE APP SYNC LATEST" onclick="requestCloudSync()"><div class="icon-card">📲<span class="badge-dot">LIVE</span></div><div class="menu-label">UPDATE APP</div></div>
@@ -160,11 +160,11 @@
     ero: "ERO/YELLANDU",
     user: "",
     pass: "",
-    urlMain: "http://210.212.223.83:9000/EBS/",
-    urlService: "http://210.212.223.83:9000/EBS/Consumer Management/ConsumerDetails.jsp",
-    urlSpot: "http://210.212.223.83:9000/EBS/SpotD/SpotReadings.jsp",
-    urlCons: "http://210.212.223.83:9000/EBS/Consumer Management/ConsumerConsumption.jsp",
-    urlPay: "https://www.billdesk.com/pgidsk/pgmerc/npdcl/NPDCLDetails.jsp"
+    urlMain: "https://services.tgnpdcl.com/EBS/",
+    urlService: "https://services.tgnpdcl.com/EBS/Consumer%20Management/ConsumerDetails.jsp",
+    urlSpot: "https://services.tgnpdcl.com/EBS/SpotD/SpotReadings.jsp",
+    urlCons: "https://services.tgnpdcl.com/EBS/Consumer%20Management/ConsumptionDetails.jsp",
+    urlPay: "https://services.tgnpdcl.com/EBS/Consumer%20Management/OnlineBillCheck.jsp"
   };
 
   var QUICK_CIRCLES = ["KOTHAGUDEM BADRADRI", "KHAMMAM", "WARANGAL", "HANUMAKONDA", "KARIMNAGAR", "NIZAMABAD", "ADILABAD"];
@@ -173,7 +173,14 @@
   window.loadSavedConfig = function(encodedStr) {
     try {
       if (encodedStr && encodedStr.length > 5) {
-        MEM_SETTINGS = JSON.parse(decodeURIComponent(encodedStr));
+        var parsed = JSON.parse(decodeURIComponent(encodedStr));
+        // Auto-upgrade old IP links if saved earlier
+        if (parsed.urlMain && parsed.urlMain.indexOf("210.212.223.83") > -1) parsed.urlMain = DEFAULT_SETTINGS.urlMain;
+        if (parsed.urlService && parsed.urlService.indexOf("210.212.223.83") > -1) parsed.urlService = DEFAULT_SETTINGS.urlService;
+        if (parsed.urlSpot && parsed.urlSpot.indexOf("210.212.223.83") > -1) parsed.urlSpot = DEFAULT_SETTINGS.urlSpot;
+        if (parsed.urlCons && parsed.urlCons.indexOf("210.212.223.83") > -1) parsed.urlCons = DEFAULT_SETTINGS.urlCons;
+        if (parsed.urlPay && parsed.urlPay.indexOf("billdesk.com") > -1) parsed.urlPay = DEFAULT_SETTINGS.urlPay;
+        MEM_SETTINGS = parsed;
         try { localStorage.setItem("NPDCL_APP_SETTINGS_V1", JSON.stringify(MEM_SETTINGS)); } catch (e) {}
       }
     } catch (e) {}
