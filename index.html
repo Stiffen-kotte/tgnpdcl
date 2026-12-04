@@ -170,6 +170,15 @@
   var QUICK_CIRCLES = ["KOTHAGUDEM BADRADRI", "KHAMMAM", "WARANGAL", "HANUMAKONDA", "KARIMNAGAR", "NIZAMABAD", "ADILABAD"];
   var QUICK_EROS = ["ERO/YELLANDU", "ERO/KOTHAGUDEM", "ERO/MANUGURU", "ERO/BHADRACHALAM", "ERO/PALVONCHA"];
 
+  window.loadSavedConfig = function(encodedStr) {
+    try {
+      if (encodedStr && encodedStr.length > 5) {
+        MEM_SETTINGS = JSON.parse(decodeURIComponent(encodedStr));
+        try { localStorage.setItem("NPDCL_APP_SETTINGS_V1", JSON.stringify(MEM_SETTINGS)); } catch (e) {}
+      }
+    } catch (e) {}
+  };
+
   function getSettings() {
     if (MEM_SETTINGS) return Object.assign({}, DEFAULT_SETTINGS, MEM_SETTINGS);
     try {
@@ -298,7 +307,6 @@
     sendToApp("SYNC_CLOUD");
   }
 
-  /* SETTINGS FUNCTIONS */
   function openSettings() {
     var cfg = getSettings();
     document.getElementById('cfgCircle').value = cfg.circle;
@@ -365,7 +373,8 @@
     };
     MEM_SETTINGS = data;
     try { localStorage.setItem("NPDCL_APP_SETTINGS_V1", JSON.stringify(data)); } catch (e) {}
-    setStatus("✅ Settings Saved!");
+    sendToApp("SAVE_CFG|" + encodeURIComponent(JSON.stringify(data)));
+    setStatus("✅ Settings Saved Permanently!");
     closeSettings();
   }
 </script>
