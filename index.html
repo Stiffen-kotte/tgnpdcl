@@ -156,7 +156,7 @@
   var MEM_SETTINGS = null;
 
   var DEFAULT_SETTINGS = {
-    circle: "KOTHAGUDEM BADRADRI",
+    circle: "BHADRADRI KOTHAGUDEM",
     ero: "ERO/YELLANDU",
     user: "",
     pass: "",
@@ -167,14 +167,13 @@
     urlPay: "https://services.tgnpdcl.com/EBS/Consumer%20Management/OnlineBillCheck.jsp"
   };
 
-  var QUICK_CIRCLES = ["KOTHAGUDEM BADRADRI", "KHAMMAM", "WARANGAL", "HANUMAKONDA", "KARIMNAGAR", "NIZAMABAD", "ADILABAD"];
+  var QUICK_CIRCLES = ["BHADRADRI KOTHAGUDEM", "KOTHAGUDEM BADRADRI", "KHAMMAM", "WARANGAL", "HANUMAKONDA", "KARIMNAGAR", "NIZAMABAD", "ADILABAD"];
   var QUICK_EROS = ["ERO/YELLANDU", "ERO/KOTHAGUDEM", "ERO/MANUGURU", "ERO/BHADRACHALAM", "ERO/PALVONCHA"];
 
   window.loadSavedConfig = function(encodedStr) {
     try {
       if (encodedStr && encodedStr.length > 5) {
-        var parsed = JSON.parse(decodeURIComponent(encodedStr));
-        // Auto-upgrade old IP links if saved earlier
+        var parsed = JSON.parse(decodeURIComponent(encodedStr.replace(/\+/g, ' ')));
         if (parsed.urlMain && parsed.urlMain.indexOf("210.212.223.83") > -1) parsed.urlMain = DEFAULT_SETTINGS.urlMain;
         if (parsed.urlService && parsed.urlService.indexOf("210.212.223.83") > -1) parsed.urlService = DEFAULT_SETTINGS.urlService;
         if (parsed.urlSpot && parsed.urlSpot.indexOf("210.212.223.83") > -1) parsed.urlSpot = DEFAULT_SETTINGS.urlSpot;
@@ -294,19 +293,16 @@
   }
 
   function openMap() {
-    if (savedLat === "NONE" || savedLon === "NONE") {
-      setStatus("⚠️ Fetch Service Details first for GPS!");
-      return;
-    }
-    sendToApp("OPEN_MAP|" + savedLat + "|" + savedLon);
+    var lat = (savedLat !== "NONE") ? savedLat : "17.5947";
+    var lon = (savedLon !== "NONE") ? savedLon : "80.3125";
+    setStatus("Opening Map (" + lat + ", " + lon + ")...");
+    sendToApp("OPEN_MAP|" + lat + "|" + lon);
   }
 
   function openWindy() {
-    if (savedLat === "NONE" || savedLon === "NONE") {
-      setStatus("⚠️ Fetch Service Details first for GPS!");
-      return;
-    }
-    sendToApp("OPEN_WINDY|" + savedLat + "|" + savedLon);
+    var lat = (savedLat !== "NONE") ? savedLat : "17.5947";
+    var lon = (savedLon !== "NONE") ? savedLon : "80.3125";
+    window.location.href = "https://www.windy.com/?" + lat + "," + lon + ",11";
   }
 
   function requestCloudSync() {
