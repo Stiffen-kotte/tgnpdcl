@@ -302,7 +302,8 @@
   function openWindy() {
     var lat = (savedLat !== "NONE") ? savedLat : "17.5947";
     var lon = (savedLon !== "NONE") ? savedLon : "80.3125";
-    window.location.href = "https://www.windy.com/?" + lat + "," + lon + ",11";
+    setStatus("Opening Windy (" + lat + ", " + lon + ")...");
+    sendToApp("OPEN_WINDY|" + lat + "|" + lon);
   }
 
   function requestCloudSync() {
