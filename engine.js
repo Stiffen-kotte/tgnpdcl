@@ -69,7 +69,6 @@ window.runCloudAutomation = function(rawPayload) {
         for (var i = 0; i < list.length; i++) candidates.push(list[i]);
       }
 
-      // Priority 1: exact text match for Login / Sign In / Submit
       for (var k = 0; k < keywords.length; k++) {
         var kw = keywords[k];
         for (var j = 0; j < candidates.length; j++) {
@@ -85,7 +84,6 @@ window.runCloudAutomation = function(rawPayload) {
         }
       }
 
-      // Priority 2: form submit fallback
       if (formEl) {
         formEl.submit();
         return "FORM_SUBMIT";
@@ -94,14 +92,13 @@ window.runCloudAutomation = function(rawPayload) {
     }
 
     var attempts = 0;
-    var stage2Clicked = false;
+    var stage2Done = false;
     var stage4Clicked = false;
 
     var timer = setInterval(function() {
       attempts++;
-      if (attempts > 20) {
+      if (attempts > 16) {
         clearInterval(timer);
-        bar.style.background = '#b45309';
         return;
       }
 
@@ -140,8 +137,12 @@ window.runCloudAutomation = function(rawPayload) {
         return;
       }
 
-      // STAGE 2: USERNAME & PASSWORD
+      // STAGE 2: USERNAME & PASSWORD (FILL ONCE ONLY — NEVER OVERWRITE MANUAL TYPING!)
       if (passInp) {
+        if (stage2Done) return;
+        stage2Done = true;
+        clearInterval(timer);
+
         var userInputs = queryAllDocs('input[name*="user" i], input[id*="user" i], input[name*="login" i], input[id*="login" i], input[name*="uid" i], input[id*="uid" i], input[placeholder*="user" i]');
         var userInp = userInputs.length > 0 ? userInputs[0] : null;
 
@@ -161,23 +162,24 @@ window.runCloudAutomation = function(rawPayload) {
         if (userInp && data.user) setVal(userInp, data.user);
         if (passInp && data.pass) setVal(passInp, data.pass);
 
-        if (userInp && data.user && data.pass && !stage2Clicked) {
-          stage2Clicked = true;
-          bar.innerText = 'Clicking Login...';
-          bar.style.background = '#15803d';
-          setTimeout(function() {
-            var res = clickBestButton(passInp.form, ['LOGIN', 'SIGN IN', 'SIGNIN', 'SUBMIT']);
-            bar.innerText = 'Login Clicked: ' + (res || 'NOT FOUND');
-          }, 300);
-        }
+        var pLen = data.pass ? data.pass.length : 0;
+        bar.innerText = 'User OK | Pass Len: ' + pLen + ' -> Clicking Login...';
+        bar.style.background = '#15803d';
+
+        setTimeout(function() {
+          clickBestButton(passInp.form, ['LOGIN', 'SIGN IN', 'SIGNIN', 'SUBMIT']);
+        }, 400);
         return;
       }
 
-      // STAGE 3: REDIRECT TO TARGET PAGE
-      var url = window.location.href;
-      var targetFile = data.targetUrl ? decodeURIComponent(data.targetUrl).split('/').pop() : "";
-      if (data.targetUrl && targetFile && url.indexOf(targetFile) === -1 && attempts >= 2) {
-        bar.innerText = 'Redirecting to ' + (data.tab || 'page') + '...';
+      // STAGE 3: ALREADY LOGGED IN -> REDIRECT TO TARGET PAGE IMMEDIATELY
+      var url = decodeURIComponent(window.location.href || "").toLowerCase();
+      var targetFull = data.targetUrl ? decodeURIComponent(data.targetUrl) : "";
+      var targetFile = targetFull ? targetFull.split('/').pop().toLowerCase() : "";
+
+      if (data.targetUrl && targetFile && url.indexOf(targetFile) === -1) {
+        bar.innerText = 'Logged In! Opening ' + (data.tab || 'Target Page') + '...';
+        bar.style.background = '#0d3b66';
         clearInterval(timer);
         window.location.href = data.targetUrl;
         return;
@@ -187,7 +189,7 @@ window.runCloudAutomation = function(rawPayload) {
       var scInputs = queryAllDocs('input[type="text"], input[type="number"]').filter(function(el) {
         return !el.disabled && !el.readOnly;
       });
-      if (scInputs.length > 0) {
+      if (scInputs.length > 0 && !stage4Clicked) {
         var filledEl = scInputs[0];
         if (data.uscNo) {
           filledEl = queryAllDocs('input[name*="usc" i], input[id*="usc" i]')[0] || scInputs[0];
@@ -208,14 +210,12 @@ window.runCloudAutomation = function(rawPayload) {
             setVal(scInputs[0], data.serviceNo);
           }
         }
+        stage4Clicked = true;
         bar.innerText = 'Service No Filled -> Fetching...';
         bar.style.background = '#15803d';
-        if (!stage4Clicked) {
-          stage4Clicked = true;
-          setTimeout(function() {
-            clickBestButton(filledEl.form, ['SUBMIT', 'GET', 'SEARCH', 'VIEW', 'SHOW', 'GO']);
-          }, 400);
-        }
+        setTimeout(function() {
+          clickBestButton(filledEl.form, ['SUBMIT', 'GET', 'SEARCH', 'VIEW', 'SHOW', 'GO']);
+        }, 400);
       }
 
       // STAGE 5: EXTRACT GPS & CONSUMER DATA
