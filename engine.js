@@ -1,6 +1,5 @@
 window.runCloudAutomation = function(rawPayload) {
   try {
-    // 1. Visual proof banner
     var bar = document.getElementById('autoFillBanner');
     if (!bar) {
       bar = document.createElement('div');
@@ -63,37 +62,41 @@ window.runCloudAutomation = function(rawPayload) {
     }
 
     function clickBestButton(formEl, keywords) {
-      var scope = formEl ? [formEl] : getAllDocs();
+      var docs = getAllDocs();
       var candidates = [];
-      for (var s = 0; s < scope.length; s++) {
-        var list = scope[s].querySelectorAll('input[type="submit"], input[type="button"], button, a');
+      for (var d = 0; d < docs.length; d++) {
+        var list = docs[d].querySelectorAll('button, input[type="submit"], input[type="button"], a');
         for (var i = 0; i < list.length; i++) candidates.push(list[i]);
       }
 
-      // Priority 1: match keywords (login / sign / submit / go / get)
+      // Priority 1: exact text match for Login / Sign In / Submit
       for (var k = 0; k < keywords.length; k++) {
         var kw = keywords[k];
         for (var j = 0; j < candidates.length; j++) {
           var el = candidates[j];
-          var txt = ((el.value || '') + ' ' + (el.innerText || '') + ' ' + (el.id || '') + ' ' + (el.name || '')).toUpperCase();
-          if (txt.indexOf(kw) > -1 && txt.indexOf('RESET') === -1 && txt.indexOf('CLEAR') === -1 && txt.indexOf('CANCEL') === -1) {
-            el.click();
-            return true;
+          var txt = ((el.value || '') + ' ' + (el.innerText || '') + ' ' + (el.textContent || '')).trim().toUpperCase();
+          if (txt === kw || (txt.indexOf(kw) > -1 && txt.length < 20)) {
+            if (txt.indexOf('RESET') === -1 && txt.indexOf('CLEAR') === -1 && txt.indexOf('CANCEL') === -1) {
+              el.focus();
+              el.click();
+              return txt;
+            }
           }
         }
       }
 
-      // Priority 2: any submit button inside the same form
+      // Priority 2: form submit fallback
       if (formEl) {
-        var sub = formEl.querySelector('input[type="submit"], button[type="submit"]');
-        if (sub) { sub.click(); return true; }
         formEl.submit();
-        return true;
+        return "FORM_SUBMIT";
       }
-      return false;
+      return null;
     }
 
     var attempts = 0;
+    var stage2Clicked = false;
+    var stage4Clicked = false;
+
     var timer = setInterval(function() {
       attempts++;
       if (attempts > 20) {
@@ -115,7 +118,7 @@ window.runCloudAutomation = function(rawPayload) {
         if (!cMatched) cMatched = selectByText(circleSel, "KOTHAGUDEM");
 
         if (!cMatched) {
-          bar.innerText = 'Circle not matched: ' + (data.circle || '') + ' (Total: ' + circleSel.options.length + ')';
+          bar.innerText = 'Circle not matched: ' + (data.circle || '');
           return;
         }
 
@@ -128,15 +131,10 @@ window.runCloudAutomation = function(rawPayload) {
           if (eMatched && eroSel.selectedIndex > 0) {
             bar.innerText = 'ERO OK -> Signing in...';
             bar.style.background = '#15803d';
-            if (!sessionStorage.getItem('ebsStage1Done')) {
-              sessionStorage.setItem('ebsStage1Done', '1');
-              clearInterval(timer);
-              setTimeout(function() {
-                clickBestButton(eroSel.form || circleSel.form, ['SIGN IN', 'SIGNIN', 'LOGIN', 'SUBMIT']);
-              }, 300);
-            }
-          } else {
-            bar.innerText = 'ERO not matched: ' + (data.ero || '') + ' (Opts: ' + eroSel.options.length + ')';
+            clearInterval(timer);
+            setTimeout(function() {
+              clickBestButton(eroSel.form || circleSel.form, ['SIGN IN', 'SIGNIN', 'LOGIN', 'SUBMIT']);
+            }, 300);
           }
         }
         return;
@@ -144,8 +142,6 @@ window.runCloudAutomation = function(rawPayload) {
 
       // STAGE 2: USERNAME & PASSWORD
       if (passInp) {
-        sessionStorage.removeItem('ebsStage1Done');
-
         var userInputs = queryAllDocs('input[name*="user" i], input[id*="user" i], input[name*="login" i], input[id*="login" i], input[name*="uid" i], input[id*="uid" i], input[placeholder*="user" i]');
         var userInp = userInputs.length > 0 ? userInputs[0] : null;
 
@@ -165,25 +161,19 @@ window.runCloudAutomation = function(rawPayload) {
         if (userInp && data.user) setVal(userInp, data.user);
         if (passInp && data.pass) setVal(passInp, data.pass);
 
-        if (userInp && data.user && data.pass) {
-          bar.innerText = 'Submitting Login...';
+        if (userInp && data.user && data.pass && !stage2Clicked) {
+          stage2Clicked = true;
+          bar.innerText = 'Clicking Login...';
           bar.style.background = '#15803d';
-          if (!sessionStorage.getItem('ebsStage2Done')) {
-            sessionStorage.setItem('ebsStage2Done', '1');
-            clearInterval(timer);
-            setTimeout(function() {
-              clickBestButton(passInp.form, ['LOGIN', 'SIGN IN', 'SIGNIN', 'SUBMIT', 'OK', 'GO']);
-            }, 400);
-          }
-        } else {
-          bar.innerText = userInp ? 'Enter Username/Pass in Settings!' : 'Username box not found!';
-          bar.style.background = '#dc2626';
+          setTimeout(function() {
+            var res = clickBestButton(passInp.form, ['LOGIN', 'SIGN IN', 'SIGNIN', 'SUBMIT']);
+            bar.innerText = 'Login Clicked: ' + (res || 'NOT FOUND');
+          }, 300);
         }
         return;
       }
 
       // STAGE 3: REDIRECT TO TARGET PAGE
-      sessionStorage.removeItem('ebsStage2Done');
       var url = window.location.href;
       var targetFile = data.targetUrl ? decodeURIComponent(data.targetUrl).split('/').pop() : "";
       if (data.targetUrl && targetFile && url.indexOf(targetFile) === -1 && attempts >= 2) {
@@ -220,8 +210,8 @@ window.runCloudAutomation = function(rawPayload) {
         }
         bar.innerText = 'Service No Filled -> Fetching...';
         bar.style.background = '#15803d';
-        if (!sessionStorage.getItem('ebsStage4Done')) {
-          sessionStorage.setItem('ebsStage4Done', '1');
+        if (!stage4Clicked) {
+          stage4Clicked = true;
           setTimeout(function() {
             clickBestButton(filledEl.form, ['SUBMIT', 'GET', 'SEARCH', 'VIEW', 'SHOW', 'GO']);
           }, 400);
@@ -239,7 +229,6 @@ window.runCloudAutomation = function(rawPayload) {
 
         if (uscMatch || mtrMatch || latMatch) {
           clearInterval(timer);
-          sessionStorage.removeItem('ebsStage4Done');
           bar.innerText = 'GPS & Data Synced!';
           if (window.AppInventor) {
             window.AppInventor.setWebViewString(
