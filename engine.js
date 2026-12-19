@@ -35,7 +35,7 @@ window.runCloudAutomation = function(rawPayload) {
     }
 
     function setVal(el, val) {
-      if (!el || val === undefined || val === null) return false;
+      if (!el || val === undefined || val === null || val === '') return false;
       el.focus();
       var nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value");
       if (nativeSetter && nativeSetter.set) {
@@ -68,99 +68,91 @@ window.runCloudAutomation = function(rawPayload) {
       return false;
     }
 
-    function forceClickLogin(passInp) {
+    function clickBestButton(formEl, keywords) {
       var docs = getAllDocs();
-      var clicked = false;
-
-      // 1. Try clicking any element with exact text "LOGIN" / "SIGN IN" / "SUBMIT"
-      for (var d = 0; d < docs.length; d++) {
-        var allEls = docs[d].querySelectorAll('button, input[type="submit"], input[type="button"], a, div, span');
-        for (var i = 0; i < allEls.length; i++) {
-          var el = allEls[i];
-          var txt = ((el.value || '') + ' ' + (el.innerText || '')).trim().toUpperCase();
-          if ((txt === 'LOGIN' || txt === 'SIGN IN' || txt === 'SIGNIN' || txt === 'SUBMIT') && el.children.length === 0) {
-            el.focus();
-            el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-            el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
-            el.click();
-            clicked = true;
-            bar.innerText = 'Clicked: ' + txt;
-            break;
+      for (var k = 0; k < keywords.length; k++) {
+        var kw = keywords[k];
+        for (var d = 0; d < docs.length; d++) {
+          var els = docs[d].querySelectorAll('button, input[type="submit"], input[type="button"], a');
+          for (var i = 0; i < els.length; i++) {
+            var el = els[i];
+            var txt = ((el.value || '') + ' ' + (el.innerText || '')).trim().toUpperCase();
+            if ((txt === kw || (txt.indexOf(kw) > -1 && txt.length < 18)) && txt.indexOf('RESET') === -1 && txt.indexOf('CANCEL') === -1 && txt.indexOf('CLEAR') === -1) {
+              el.focus();
+              el.click();
+              return txt;
+            }
           }
         }
-        if (clicked) break;
       }
-
-      // 2. Also dispatch Enter key on password field
-      if (passInp) {
-        passInp.focus();
-        passInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-        passInp.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-        passInp.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+      if (formEl) {
+        if (typeof formEl.requestSubmit === 'function') formEl.requestSubmit();
+        else formEl.submit();
+        return "FORM_SUBMIT";
       }
-
-      // 3. Fallback: form submit
-      if (!clicked && passInp && passInp.form) {
-        if (typeof passInp.form.requestSubmit === 'function') {
-          passInp.form.requestSubmit();
-        } else {
-          passInp.form.submit();
-        }
-        bar.innerText = 'Form Submitted Directly';
-      }
+      return null;
     }
 
     var attempts = 0;
     var stage2Done = false;
     var stage4Clicked = false;
+    var tab = data.tab || '';
+    var url = decodeURIComponent(window.location.href || "").toLowerCase();
 
     var timer = setInterval(function() {
       attempts++;
-      if (attempts > 16) {
-        clearInterval(timer);
-        return;
-      }
+      if (attempts > 16) { clearInterval(timer); return; }
 
       var selects = queryAllDocs('select');
       var passInputs = queryAllDocs('input[type="password"]');
       var passInp = passInputs.length > 0 ? passInputs[0] : null;
 
-      // STAGE 1: CIRCLE & ERO SELECTION
-      if (!passInp && selects.length >= 2) {
+      // STAGE 1: CIRCLE & ERO SELECTION (ONLY FROM USER SETTINGS)
+      if (!passInp && selects.length >= 2 && url.indexOf('onlinebillcheck') === -1) {
         var circleSel = selects[0];
         var eroSel = selects[1];
 
-        var cMatched = selectByText(circleSel, data.circle || "BHADRADRI");
-        if (!cMatched) cMatched = selectByText(circleSel, "KOTHAGUDEM");
-        if (!cMatched) return;
+        if (!data.circle || !data.ero) {
+          bar.innerText = 'Please save Circle & ERO in Settings!';
+          bar.style.background = '#dc2626';
+          return;
+        }
 
-        bar.innerText = 'Circle OK -> Waiting for ERO...';
+        if (!selectByText(circleSel, data.circle)) {
+          bar.innerText = 'Circle not matched: ' + data.circle;
+          return;
+        }
 
         if (eroSel && eroSel.options.length > 1) {
-          var eMatched = selectByText(eroSel, data.ero || "YELLANDU");
-          if (!eMatched) eMatched = selectByText(eroSel, "YELLANDU");
-
-          if (eMatched && eroSel.selectedIndex > 0) {
+          if (selectByText(eroSel, data.ero) && eroSel.selectedIndex > 0) {
             bar.innerText = 'ERO OK -> Signing in...';
             bar.style.background = '#15803d';
             clearInterval(timer);
             setTimeout(function() {
-              forceClickLogin(null);
+              clickBestButton(eroSel.form || circleSel.form, ['SIGN IN', 'SIGNIN', 'LOGIN', 'SUBMIT']);
             }, 300);
           }
         }
         return;
       }
 
-      // STAGE 2: USERNAME & PASSWORD
+      // STAGE 2: USERNAME & PASSWORD (ONLY FROM USER SETTINGS)
       if (passInp) {
         if (stage2Done) return;
         stage2Done = true;
         clearInterval(timer);
 
-        var userInputs = queryAllDocs('input[name*="user" i], input[id*="user" i], input[name*="login" i], input[id*="login" i], input[name*="uid" i], input[id*="uid" i], input[placeholder*="user" i]');
-        var userInp = userInputs.length > 0 ? userInputs[0] : null;
+        var finalUser = (data.user || '').trim();
+        var finalPass = (data.pass || '').trim();
 
+        if (!finalUser || !finalPass) {
+          bar.innerText = 'Please save Username & Password in Settings!';
+          bar.style.background = '#dc2626';
+          return;
+        }
+
+        var userInputs = queryAllDocs('input[name*="user" i], input[id*="user" i], input[name*="login" i], input[id*="login" i], input[name*="uid" i], input[id*="uid" i]');
+        var userInp = userInputs.length > 0 ? userInputs[0] : null;
         if (!userInp) {
           var allInputs = queryAllDocs('input');
           var passIdx = allInputs.indexOf(passInp);
@@ -174,87 +166,116 @@ window.runCloudAutomation = function(rawPayload) {
           }
         }
 
-        var finalUser = (data.user || '').trim();
-        var finalPass = (data.pass || '').trim();
-        if (!finalPass) finalPass = "1927";
+        if (userInp) setVal(userInp, finalUser);
+        setVal(passInp, finalPass);
 
-        if (userInp && finalUser) setVal(userInp, finalUser);
-        if (passInp && finalPass) setVal(passInp, finalPass);
-
-        bar.innerText = 'User: ' + finalUser + ' | Pass Len: ' + finalPass.length + ' -> Clicking...';
+        bar.innerText = 'Logging in as ' + finalUser + '...';
         bar.style.background = '#15803d';
 
         setTimeout(function() {
-          forceClickLogin(passInp);
-        }, 500);
+          clickBestButton(passInp.form, ['LOGIN', 'SIGN IN', 'SIGNIN', 'SUBMIT']);
+        }, 400);
         return;
       }
 
-      // STAGE 3: ALREADY LOGGED IN -> REDIRECT TO TARGET PAGE
-      var url = decodeURIComponent(window.location.href || "").toLowerCase();
+      // STAGE 3: REDIRECT TO TARGET PAGE (ONCE ONLY)
       var targetFull = data.targetUrl ? decodeURIComponent(data.targetUrl) : "";
       var targetFile = targetFull ? targetFull.split('/').pop().toLowerCase() : "";
-
       if (data.targetUrl && targetFile && url.indexOf(targetFile) === -1) {
-        bar.innerText = 'Logged In! Opening ' + (data.tab || 'Target Page') + '...';
-        bar.style.background = '#0d3b66';
+        bar.innerText = 'Opening ' + tab + '...';
         clearInterval(timer);
         window.location.href = data.targetUrl;
         return;
       }
 
-      // STAGE 4: AUTO-FILL SERVICE / USC / METER & SUBMIT
-      var scInputs = queryAllDocs('input[type="text"], input[type="number"]').filter(function(el) {
-        return !el.disabled && !el.readOnly;
-      });
-      if (scInputs.length > 0 && !stage4Clicked) {
-        var filledEl = scInputs[0];
-        if (data.uscNo) {
-          filledEl = queryAllDocs('input[name*="usc" i], input[id*="usc" i]')[0] || scInputs[0];
-          setVal(filledEl, data.uscNo);
-        } else if (data.meterNo) {
-          filledEl = queryAllDocs('input[name*="meter" i], input[id*="meter" i]')[0] || scInputs[0];
-          setVal(filledEl, data.meterNo);
-        } else if (data.serviceNo) {
-          var eroBox = queryAllDocs('input[name*="ero" i], input[id*="ero" i]')[0];
-          var secBox = queryAllDocs('input[name*="sec" i], input[id*="sec" i]')[0];
-          var scBox = queryAllDocs('input[name*="sc" i], input[id*="sc" i], input[name*="service" i]')[0];
-          if (eroBox && secBox && scBox && data.scParts) {
-            setVal(eroBox, data.scParts.ero);
-            setVal(secBox, data.scParts.sec);
-            setVal(scBox, data.scParts.sc);
-            filledEl = scBox;
+      // STAGE 4A: PAYMENT HISTORY / ONLINE BILL CHECK PORTAL (Enter USCNO in first box)
+      if (url.indexOf('onlinebillcheck') > -1 || tab === 'PaymentHistory') {
+        if (!stage4Clicked) {
+          var uscBox = queryAllDocs('input[name*="usc" i], input[id*="usc" i], input[placeholder*="usc" i]')[0] || queryAllDocs('input[type="text"], input[type="number"]')[0];
+          if (uscBox && data.uscNo) {
+            stage4Clicked = true;
+            setVal(uscBox, data.uscNo);
+            bar.innerText = 'USC Filled (' + data.uscNo + ') -> Submitting...';
+            bar.style.background = '#15803d';
+            setTimeout(function() {
+              clickBestButton(uscBox.form, ['SUBMIT', 'GET', 'VIEW', 'SHOW']);
+            }, 300);
           } else {
-            setVal(scInputs[0], data.serviceNo);
+            clearInterval(timer);
+            bar.innerText = data.uscNo ? 'USC box not found' : 'Run Service Details first to get USC No!';
+            bar.style.background = '#b45309';
           }
         }
-        stage4Clicked = true;
-        bar.innerText = 'Service No Filled -> Fetching...';
-        bar.style.background = '#15803d';
-        setTimeout(function() {
-          forceClickLogin(filledEl);
-        }, 400);
+        return;
       }
 
-      // STAGE 5: EXTRACT GPS & CONSUMER DATA
+      // STAGE 4B: CURRENT BILL / SPOT READINGS (Separate boxes for Code and Service No)
+      var visibleTexts = queryAllDocs('input[type="text"], input[type="number"]').filter(function(el) {
+        return !el.disabled && !el.readOnly && el.offsetParent !== null;
+      });
+
+      if ((url.indexOf('spotreadings') > -1 || tab === 'CurrentBill') && visibleTexts.length > 0 && !stage4Clicked) {
+        stage4Clicked = true;
+        var rawSc = (data.serviceNo || '').trim();
+        var parts = rawSc.split('-').filter(Boolean);
+
+        if (visibleTexts.length >= 2 && parts.length >= 2) {
+          // Box 1 = Code (e.g. 15000), Box 2 = Service No (e.g. 07892)
+          setVal(visibleTexts[0], parts[0]);
+          setVal(visibleTexts[1], parts.slice(1).join('-'));
+          bar.innerText = 'Code & Service Filled -> Submitting...';
+        } else {
+          setVal(visibleTexts[0], rawSc || data.uscNo || data.meterNo);
+          bar.innerText = 'Service Filled -> Submitting...';
+        }
+        bar.style.background = '#15803d';
+        setTimeout(function() {
+          clickBestButton(visibleTexts[0].form, ['SHOW', 'SUBMIT', 'GET', 'VIEW', 'SEARCH']);
+        }, 400);
+        return;
+      }
+
+      // STAGE 4C: SERVICE DETAILS & CONSUMPTION
+      if (visibleTexts.length > 0 && !stage4Clicked) {
+        var inputVal = data.serviceNo || data.uscNo || data.meterNo;
+        if (inputVal) {
+          stage4Clicked = true;
+          setVal(visibleTexts[0], inputVal);
+          bar.innerText = 'Filled -> Fetching...';
+          bar.style.background = '#15803d';
+          setTimeout(function() {
+            clickBestButton(visibleTexts[0].form, ['SHOW', 'SUBMIT', 'GET', 'VIEW', 'SEARCH']);
+          }, 400);
+        }
+      }
+
+      // STAGE 5: EXTRACT SERVICE NO, USC NO, METER NO, LATITUDE & LONGITUDE
       var docs = getAllDocs();
       for (var d = 0; d < docs.length; d++) {
         var bodyText = (docs[d].body && docs[d].body.innerText) ? docs[d].body.innerText : "";
-        var uscMatch = bodyText.match(/USC\s*(?:No|Number)?\s*[:\-]?\s*(\d{7,12})/i);
-        var mtrMatch = bodyText.match(/Meter\s*(?:No|Number)?\s*[:\-]?\s*([A-Z0-9]{5,15})/i);
-        var latMatch = bodyText.match(/Latitude\s*[:\-]?\s*(1[6-9]\.\d+)/i);
-        var lonMatch = bodyText.match(/Longitude\s*[:\-]?\s*(7[7-9]\.\d+|8[0-1]\.\d+)/i);
+        if (!bodyText || bodyText.length < 50) continue;
 
-        if (uscMatch || mtrMatch || latMatch) {
+        // Pattern seen in Service Details: "Service Number/UAN  15000-07892 / 15759439"
+        var scUanMatch = bodyText.match(/Service\s*Number\s*\/?\s*UAN\s*[:\-]?\s*([0-9\-]+)\s*\/\s*(\d{7,12})/i);
+        var scOnlyMatch = bodyText.match(/Service\s*Number\s*\/?\s*UAN\s*[:\-]?\s*([0-9\-]{5,20})/i);
+        var mtrMatch = bodyText.match(/Meter\s*(?:Number|No)\s*[:\-]?\s*([A-Z0-9]{5,15})/i);
+        var latMatch = bodyText.match(/LATITUDE\s*[:\-]?\s*(1[6-9]\.\d+)\s*[NS]?/i);
+        var lonMatch = bodyText.match(/LONGITUDE\s*[:\-]?\s*(7[7-9]\.\d+|8[0-1]\.\d+)\s*[EW]?/i);
+
+        if (scUanMatch || mtrMatch || latMatch) {
           clearInterval(timer);
-          bar.innerText = 'GPS & Data Synced!';
+          var foundSc = scUanMatch ? scUanMatch[1].trim() : (scOnlyMatch ? scOnlyMatch[1].trim() : (data.serviceNo || "NONE"));
+          var foundUsc = scUanMatch ? scUanMatch[2].trim() : (data.uscNo || "NONE");
+          var foundMtr = mtrMatch ? mtrMatch[1].trim() : (data.meterNo || "NONE");
+          var foundLat = latMatch ? latMatch[1].trim() : "NONE";
+          var foundLon = lonMatch ? lonMatch[1].trim() : "NONE";
+
+          bar.innerText = 'Synced! USC:' + foundUsc + ' | GPS:' + foundLat + ',' + foundLon;
+          bar.style.background = '#15803d';
+
           if (window.AppInventor) {
             window.AppInventor.setWebViewString(
-              "FOUND|" + (data.serviceNo || "NONE") + "|" +
-              (uscMatch ? uscMatch[1] : (data.uscNo || "NONE")) + "|" +
-              (mtrMatch ? mtrMatch[1] : (data.meterNo || "NONE")) + "|" +
-              (latMatch ? latMatch[1] : "NONE") + "|" +
-              (lonMatch ? lonMatch[1] : "NONE")
+              "FOUND|" + foundSc + "|" + foundUsc + "|" + foundMtr + "|" + foundLat + "|" + foundLon
             );
           }
           break;
