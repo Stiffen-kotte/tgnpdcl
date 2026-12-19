@@ -82,10 +82,7 @@ window.runCloudAutomation = function(rawPayload) {
         var eroSel = selects[1];
 
         var cMatched = selectByText(circleSel, data.circle || "BHADRADRI");
-        if (!cMatched) {
-          // Try partial match with KOTHAGUDEM
-          cMatched = selectByText(circleSel, "KOTHAGUDEM");
-        }
+        if (!cMatched) cMatched = selectByText(circleSel, "KOTHAGUDEM");
 
         if (!cMatched) {
           bar.innerText = 'Circle not matched: ' + (data.circle || '') + ' (Total: ' + circleSel.options.length + ')';
@@ -117,19 +114,32 @@ window.runCloudAutomation = function(rawPayload) {
       // STAGE 2: USERNAME & PASSWORD
       if (passInp) {
         sessionStorage.removeItem('ebsStage1Done');
-        var allText = queryAllDocs('input[type="text"], input:not([type])').filter(function(el) {
-          return !el.disabled && !el.readOnly && el.type !== 'hidden' && el.type !== 'submit' && el.type !== 'button';
-        });
-        var userInputs = queryAllDocs('input[name*="user" i], input[id*="user" i]');
-        var userInp = userInputs.length > 0 ? userInputs[0] : allText[allText.length - 1];
+
+        // 1. Try finding by name/id/placeholder first
+        var userInputs = queryAllDocs('input[name*="user" i], input[id*="user" i], input[name*="login" i], input[id*="login" i], input[name*="uid" i], input[id*="uid" i], input[placeholder*="user" i]');
+        var userInp = userInputs.length > 0 ? userInputs[0] : null;
+
+        // 2. Fallback: pick the text input immediately BEFORE the password field
+        if (!userInp) {
+          var allInputs = queryAllDocs('input');
+          var passIdx = allInputs.indexOf(passInp);
+          for (var k = passIdx - 1; k >= 0; k--) {
+            var el = allInputs[k];
+            var t = (el.type || 'text').toLowerCase();
+            if ((t === 'text' || t === 'email') && !el.disabled && !el.readOnly && el.offsetParent !== null) {
+              userInp = el;
+              break;
+            }
+          }
+        }
 
         if (userInp && data.user) setVal(userInp, data.user);
         if (passInp && data.pass) setVal(passInp, data.pass);
-        bar.innerText = 'Filling Username & Password...';
-        bar.style.background = '#15803d';
+        bar.innerText = userInp ? 'Filling Username & Password...' : 'Username box not found!';
+        bar.style.background = userInp ? '#15803d' : '#dc2626';
 
         var loginBtns = queryAllDocs('input[type="submit"], button[type="submit"], input[value*="Login" i], input[value*="Sign" i], button');
-        if (loginBtns.length > 0 && data.user && data.pass && !sessionStorage.getItem('ebsStage2Done')) {
+        if (userInp && loginBtns.length > 0 && data.user && data.pass && !sessionStorage.getItem('ebsStage2Done')) {
           sessionStorage.setItem('ebsStage2Done', '1');
           clearInterval(timer);
           setTimeout(function() { loginBtns[0].click(); }, 400);
