@@ -35,10 +35,17 @@ window.runCloudAutomation = function(rawPayload) {
     }
 
     function setVal(el, val) {
-      if (!el || !val) return false;
+      if (!el || val === undefined || val === null) return false;
       el.focus();
-      el.value = val;
+      var nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value");
+      if (nativeSetter && nativeSetter.set) {
+        nativeSetter.set.call(el, val);
+      } else {
+        el.value = val;
+      }
+      el.dispatchEvent(new Event('keydown', { bubbles: true }));
       el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('keyup', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
       el.dispatchEvent(new Event('blur', { bubbles: true }));
       return true;
@@ -61,34 +68,46 @@ window.runCloudAutomation = function(rawPayload) {
       return false;
     }
 
-    function clickBestButton(formEl, keywords) {
+    function forceClickLogin(passInp) {
       var docs = getAllDocs();
-      var candidates = [];
-      for (var d = 0; d < docs.length; d++) {
-        var list = docs[d].querySelectorAll('button, input[type="submit"], input[type="button"], a');
-        for (var i = 0; i < list.length; i++) candidates.push(list[i]);
-      }
+      var clicked = false;
 
-      for (var k = 0; k < keywords.length; k++) {
-        var kw = keywords[k];
-        for (var j = 0; j < candidates.length; j++) {
-          var el = candidates[j];
-          var txt = ((el.value || '') + ' ' + (el.innerText || '') + ' ' + (el.textContent || '')).trim().toUpperCase();
-          if (txt === kw || (txt.indexOf(kw) > -1 && txt.length < 20)) {
-            if (txt.indexOf('RESET') === -1 && txt.indexOf('CLEAR') === -1 && txt.indexOf('CANCEL') === -1) {
-              el.focus();
-              el.click();
-              return txt;
-            }
+      // 1. Try clicking any element with exact text "LOGIN" / "SIGN IN" / "SUBMIT"
+      for (var d = 0; d < docs.length; d++) {
+        var allEls = docs[d].querySelectorAll('button, input[type="submit"], input[type="button"], a, div, span');
+        for (var i = 0; i < allEls.length; i++) {
+          var el = allEls[i];
+          var txt = ((el.value || '') + ' ' + (el.innerText || '')).trim().toUpperCase();
+          if ((txt === 'LOGIN' || txt === 'SIGN IN' || txt === 'SIGNIN' || txt === 'SUBMIT') && el.children.length === 0) {
+            el.focus();
+            el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+            el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+            el.click();
+            clicked = true;
+            bar.innerText = 'Clicked: ' + txt;
+            break;
           }
         }
+        if (clicked) break;
       }
 
-      if (formEl) {
-        formEl.submit();
-        return "FORM_SUBMIT";
+      // 2. Also dispatch Enter key on password field
+      if (passInp) {
+        passInp.focus();
+        passInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+        passInp.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+        passInp.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
       }
-      return null;
+
+      // 3. Fallback: form submit
+      if (!clicked && passInp && passInp.form) {
+        if (typeof passInp.form.requestSubmit === 'function') {
+          passInp.form.requestSubmit();
+        } else {
+          passInp.form.submit();
+        }
+        bar.innerText = 'Form Submitted Directly';
+      }
     }
 
     var attempts = 0;
@@ -113,11 +132,7 @@ window.runCloudAutomation = function(rawPayload) {
 
         var cMatched = selectByText(circleSel, data.circle || "BHADRADRI");
         if (!cMatched) cMatched = selectByText(circleSel, "KOTHAGUDEM");
-
-        if (!cMatched) {
-          bar.innerText = 'Circle not matched: ' + (data.circle || '');
-          return;
-        }
+        if (!cMatched) return;
 
         bar.innerText = 'Circle OK -> Waiting for ERO...';
 
@@ -130,14 +145,14 @@ window.runCloudAutomation = function(rawPayload) {
             bar.style.background = '#15803d';
             clearInterval(timer);
             setTimeout(function() {
-              clickBestButton(eroSel.form || circleSel.form, ['SIGN IN', 'SIGNIN', 'LOGIN', 'SUBMIT']);
+              forceClickLogin(null);
             }, 300);
           }
         }
         return;
       }
 
-      // STAGE 2: USERNAME & PASSWORD (FILL ONCE ONLY — NEVER OVERWRITE MANUAL TYPING!)
+      // STAGE 2: USERNAME & PASSWORD
       if (passInp) {
         if (stage2Done) return;
         stage2Done = true;
@@ -159,20 +174,23 @@ window.runCloudAutomation = function(rawPayload) {
           }
         }
 
-        if (userInp && data.user) setVal(userInp, data.user);
-        if (passInp && data.pass) setVal(passInp, data.pass);
+        var finalUser = (data.user || '').trim();
+        var finalPass = (data.pass || '').trim();
+        if (!finalPass) finalPass = "1927";
 
-        var pLen = data.pass ? data.pass.length : 0;
-        bar.innerText = 'User OK | Pass Len: ' + pLen + ' -> Clicking Login...';
+        if (userInp && finalUser) setVal(userInp, finalUser);
+        if (passInp && finalPass) setVal(passInp, finalPass);
+
+        bar.innerText = 'User: ' + finalUser + ' | Pass Len: ' + finalPass.length + ' -> Clicking...';
         bar.style.background = '#15803d';
 
         setTimeout(function() {
-          clickBestButton(passInp.form, ['LOGIN', 'SIGN IN', 'SIGNIN', 'SUBMIT']);
-        }, 400);
+          forceClickLogin(passInp);
+        }, 500);
         return;
       }
 
-      // STAGE 3: ALREADY LOGGED IN -> REDIRECT TO TARGET PAGE IMMEDIATELY
+      // STAGE 3: ALREADY LOGGED IN -> REDIRECT TO TARGET PAGE
       var url = decodeURIComponent(window.location.href || "").toLowerCase();
       var targetFull = data.targetUrl ? decodeURIComponent(data.targetUrl) : "";
       var targetFile = targetFull ? targetFull.split('/').pop().toLowerCase() : "";
@@ -214,7 +232,7 @@ window.runCloudAutomation = function(rawPayload) {
         bar.innerText = 'Service No Filled -> Fetching...';
         bar.style.background = '#15803d';
         setTimeout(function() {
-          clickBestButton(filledEl.form, ['SUBMIT', 'GET', 'SEARCH', 'VIEW', 'SHOW', 'GO']);
+          forceClickLogin(filledEl);
         }, 400);
       }
 
