@@ -101,13 +101,13 @@ window.runCloudAutomation = function(rawPayload) {
 
     var timer = setInterval(function() {
       attempts++;
-      if (attempts > 16) { clearInterval(timer); return; }
+      if (attempts > 20) { clearInterval(timer); return; }
 
       var selects = queryAllDocs('select');
       var passInputs = queryAllDocs('input[type="password"]');
       var passInp = passInputs.length > 0 ? passInputs[0] : null;
 
-      // STAGE 1: CIRCLE & ERO SELECTION (ONLY FROM USER SETTINGS)
+      // STAGE 1: CIRCLE & ERO SELECTION (FROM USER SETTINGS)
       if (!passInp && selects.length >= 2 && url.indexOf('onlinebillcheck') === -1) {
         var circleSel = selects[0];
         var eroSel = selects[1];
@@ -117,12 +117,10 @@ window.runCloudAutomation = function(rawPayload) {
           bar.style.background = '#dc2626';
           return;
         }
-
         if (!selectByText(circleSel, data.circle)) {
           bar.innerText = 'Circle not matched: ' + data.circle;
           return;
         }
-
         if (eroSel && eroSel.options.length > 1) {
           if (selectByText(eroSel, data.ero) && eroSel.selectedIndex > 0) {
             bar.innerText = 'ERO OK -> Signing in...';
@@ -136,7 +134,7 @@ window.runCloudAutomation = function(rawPayload) {
         return;
       }
 
-      // STAGE 2: USERNAME & PASSWORD (ONLY FROM USER SETTINGS)
+      // STAGE 2: USERNAME & PASSWORD (FROM USER SETTINGS)
       if (passInp) {
         if (stage2Done) return;
         stage2Done = true;
@@ -168,17 +166,15 @@ window.runCloudAutomation = function(rawPayload) {
 
         if (userInp) setVal(userInp, finalUser);
         setVal(passInp, finalPass);
-
         bar.innerText = 'Logging in as ' + finalUser + '...';
         bar.style.background = '#15803d';
-
         setTimeout(function() {
           clickBestButton(passInp.form, ['LOGIN', 'SIGN IN', 'SIGNIN', 'SUBMIT']);
         }, 400);
         return;
       }
 
-      // STAGE 3: REDIRECT TO TARGET PAGE (ONCE ONLY)
+      // STAGE 3: REDIRECT TO TARGET PAGE
       var targetFull = data.targetUrl ? decodeURIComponent(data.targetUrl) : "";
       var targetFile = targetFull ? targetFull.split('/').pop().toLowerCase() : "";
       if (data.targetUrl && targetFile && url.indexOf(targetFile) === -1) {
@@ -188,11 +184,11 @@ window.runCloudAutomation = function(rawPayload) {
         return;
       }
 
-      // STAGE 4A: PAYMENT HISTORY / ONLINE BILL CHECK PORTAL (Enter USCNO in first box)
+      // STAGE 4A: PAYMENT HISTORY (USC NO)
       if (url.indexOf('onlinebillcheck') > -1 || tab === 'PaymentHistory') {
         if (!stage4Clicked) {
           var uscBox = queryAllDocs('input[name*="usc" i], input[id*="usc" i], input[placeholder*="usc" i]')[0] || queryAllDocs('input[type="text"], input[type="number"]')[0];
-          if (uscBox && data.uscNo) {
+          if (uscBox && data.uscNo && data.uscNo !== 'NONE') {
             stage4Clicked = true;
             setVal(uscBox, data.uscNo);
             bar.innerText = 'USC Filled (' + data.uscNo + ') -> Submitting...';
@@ -209,64 +205,57 @@ window.runCloudAutomation = function(rawPayload) {
         return;
       }
 
-      // STAGE 4B: CURRENT BILL / SPOT READINGS (Separate boxes for Code and Service No)
+      // STAGE 4B: FILL SERVICE NO ON SERVICE DETAILS / CONSUMPTION / CURRENT BILL
       var visibleTexts = queryAllDocs('input[type="text"], input[type="number"]').filter(function(el) {
         return !el.disabled && !el.readOnly && el.offsetParent !== null;
       });
 
-      if ((url.indexOf('spotreadings') > -1 || tab === 'CurrentBill') && visibleTexts.length > 0 && !stage4Clicked) {
-        stage4Clicked = true;
+      if (visibleTexts.length > 0 && !stage4Clicked) {
         var rawSc = (data.serviceNo || '').trim();
         var parts = rawSc.split('-').filter(Boolean);
 
-        if (visibleTexts.length >= 2 && parts.length >= 2) {
-          // Box 1 = Code (e.g. 15000), Box 2 = Service No (e.g. 07892)
+        if ((url.indexOf('spotreadings') > -1 || tab === 'CurrentBill') && visibleTexts.length >= 2 && parts.length >= 2) {
+          stage4Clicked = true;
           setVal(visibleTexts[0], parts[0]);
           setVal(visibleTexts[1], parts.slice(1).join('-'));
-          bar.innerText = 'Code & Service Filled -> Submitting...';
-        } else {
-          setVal(visibleTexts[0], rawSc || data.uscNo || data.meterNo);
-          bar.innerText = 'Service Filled -> Submitting...';
-        }
-        bar.style.background = '#15803d';
-        setTimeout(function() {
-          clickBestButton(visibleTexts[0].form, ['SHOW', 'SUBMIT', 'GET', 'VIEW', 'SEARCH']);
-        }, 400);
-        return;
-      }
-
-      // STAGE 4C: SERVICE DETAILS & CONSUMPTION
-      if (visibleTexts.length > 0 && !stage4Clicked) {
-        var inputVal = data.serviceNo || data.uscNo || data.meterNo;
-        if (inputVal) {
-          stage4Clicked = true;
-          setVal(visibleTexts[0], inputVal);
-          bar.innerText = 'Filled -> Fetching...';
+          bar.innerText = 'Code & Service Filled -> Clicking Show...';
           bar.style.background = '#15803d';
           setTimeout(function() {
             clickBestButton(visibleTexts[0].form, ['SHOW', 'SUBMIT', 'GET', 'VIEW', 'SEARCH']);
           }, 400);
+        } else {
+          var inputVal = rawSc || data.uscNo || data.meterNo;
+          if (inputVal && inputVal !== 'Consumption') {
+            stage4Clicked = true;
+            setVal(visibleTexts[0], inputVal);
+            bar.innerText = 'Filled ' + inputVal + ' -> Clicking Show...';
+            bar.style.background = '#15803d';
+            setTimeout(function() {
+              clickBestButton(visibleTexts[0].form, ['SHOW', 'SUBMIT', 'GET', 'VIEW', 'SEARCH']);
+            }, 400);
+          }
         }
       }
 
-      // STAGE 5: EXTRACT SERVICE NO, USC NO, METER NO, LATITUDE & LONGITUDE
+      // STAGE 5: STRICT EXTRACTION (ONLY REAL DATA — NEVER SIDEBAR MENU TEXT!)
       var docs = getAllDocs();
       for (var d = 0; d < docs.length; d++) {
         var bodyText = (docs[d].body && docs[d].body.innerText) ? docs[d].body.innerText : "";
-        if (!bodyText || bodyText.length < 50) continue;
+        if (!bodyText || bodyText.length < 100) continue;
 
-        // Pattern seen in Service Details: "Service Number/UAN  15000-07892 / 15759439"
-        var scUanMatch = bodyText.match(/Service\s*Number\s*\/?\s*UAN\s*[:\-]?\s*([0-9\-]+)\s*\/\s*(\d{7,12})/i);
-        var scOnlyMatch = bodyText.match(/Service\s*Number\s*\/?\s*UAN\s*[:\-]?\s*([0-9\-]{5,20})/i);
-        var mtrMatch = bodyText.match(/Meter\s*(?:Number|No)\s*[:\-]?\s*([A-Z0-9]{5,15})/i);
-        var latMatch = bodyText.match(/LATITUDE\s*[:\-]?\s*(1[6-9]\.\d+)\s*[NS]?/i);
-        var lonMatch = bodyText.match(/LONGITUDE\s*[:\-]?\s*(7[7-9]\.\d+|8[0-1]\.\d+)\s*[EW]?/i);
+        // Must match actual numeric UAN/USC after "/" OR actual decimal LATITUDE/LONGITUDE
+        var scUanMatch = bodyText.match(/Service\s*Number\s*\/?\s*UAN\s*[:\-]?\s*([0-9]+-[0-9]+)\s*\/\s*(\d{7,12})/i);
+        var latMatch = bodyText.match(/LATITUDE\s*[:\-]?\s*(1[6-9]\.\d{3,})\s*[NS]?/i);
+        var lonMatch = bodyText.match(/LONGITUDE\s*[:\-]?\s*(7[7-9]\.\d{3,}|8[0-1]\.\d{3,})\s*[EW]?/i);
 
-        if (scUanMatch || mtrMatch || latMatch) {
+        // Meter No must contain digits (prevents matching menu words like "Consumption")
+        var mtrMatch = bodyText.match(/Meter\s*(?:Number|No)\s*[:\-]?\s*([A-Z0-9]*\d[A-Z0-9]{4,14})/i);
+
+        if (scUanMatch || (latMatch && lonMatch)) {
           clearInterval(timer);
-          var foundSc = scUanMatch ? scUanMatch[1].trim() : (scOnlyMatch ? scOnlyMatch[1].trim() : (data.serviceNo || "NONE"));
+          var foundSc = scUanMatch ? scUanMatch[1].trim() : (data.serviceNo || "NONE");
           var foundUsc = scUanMatch ? scUanMatch[2].trim() : (data.uscNo || "NONE");
-          var foundMtr = mtrMatch ? mtrMatch[1].trim() : (data.meterNo || "NONE");
+          var foundMtr = mtrMatch ? mtrMatch[1].trim() : "NONE";
           var foundLat = latMatch ? latMatch[1].trim() : "NONE";
           var foundLon = lonMatch ? lonMatch[1].trim() : "NONE";
 
